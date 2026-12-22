@@ -7,6 +7,7 @@ Runs 3 times a day (9am, 3pm, 8pm Singapore). Each run checks schedule.json:
 
 Queue: queue/<NN_name>/ with photos (01.jpg, 02.jpg ...) and caption.txt
   caption.txt line 1 = title, the rest = description (#hashtags become tags).
+  location.json (optional) = {"name": "Delft", "value": "<h3 cell>", "address": {"locality": "Delft", "country": "NL"}}
 Needs env: ATP_HANDLE, ATP_APP_PASSWORD (GitHub secrets). Optional: FORCE=1 to post now.
 """
 import json, os, re, sys, mimetypes
@@ -82,9 +83,15 @@ def post_gallery(folder):
         raise SystemExit(f"No photos in {folder}")
     pds = PDS(os.environ["ATP_HANDLE"], os.environ["ATP_APP_PASSWORD"])
     ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-    gallery = pds.create("social.grain.gallery", {
-        "$type": "social.grain.gallery", "title": title, "description": desc,
-        "facets": tag_facets(desc), "langs": ["en"], "createdAt": ts})
+    rec = {"$type": "social.grain.gallery", "title": title, "description": desc,
+           "facets": tag_facets(desc), "langs": ["en"], "createdAt": ts}
+    loc = folder / "location.json"
+    if loc.exists():
+        L = json.loads(loc.read_text())
+        rec["location"] = {"name": L["name"], "value": L["value"]}
+        if L.get("address"):
+            rec["address"] = L["address"]
+    gallery = pds.create("social.grain.gallery", rec)
     for i, p in enumerate(photos):
         w, h = Image.open(p).size
         photo = pds.create("social.grain.photo", {
